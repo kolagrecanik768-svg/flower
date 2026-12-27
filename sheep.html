@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Барашки перед сном</title>
+<style>html,body{margin:0;height:100%;background:#0b0f2a;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:manipulation;user-select:none}</style>
+<canvas id="c"></canvas>
+<script>
+const GOAL=10;                                   // сколько барашков должны перепрыгнуть
+const WIN=['спокойной ночки,','люблю тебя ♥️'];   // надпись в конце
+const c=document.getElementById('c'),g=c.getContext('2d');
+let W,H,ac,state='start',score=0,x,jump=-1,miss=0,last=0,lock=0,hook=null;
+function size(){const d=Math.min(devicePixelRatio||1,2);W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+function beep(f,at=0,len=.3){try{const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime+at;o.type='sine';o.frequency.value=f;
+ a.gain.setValueAtTime(.2,t);a.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(a);a.connect(ac.destination);o.start(t);o.stop(t+len)}catch(e){}}
+const fence=()=>W*.45, ground=()=>H*.62, zone=()=>[fence()+25,fence()+105];
+const fresh=()=>{x=W+40;jump=-1;hook=null};
+const tip=()=>[W-105,95];                        // кончик удочки
+function moon(){
+ g.fillStyle='#ffe08a';g.beginPath();g.arc(W-52,82,34,0,7);g.fill();
+ g.fillStyle='#0b0f2a';g.beginPath();g.arc(W-68,70,30,0,7);g.fill();
+ g.strokeStyle='#fff';g.lineWidth=3;g.lineCap='round';
+ const L=(a,b,c,d)=>{g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()};
+ g.beginPath();g.arc(W-52,78,7,0,7);g.stroke();          // голова
+ L(W-52,85,W-50,104);L(W-50,104,W-68,106);L(W-68,106,W-70,118);L(W-52,91,W-66,96);
+ g.strokeStyle='#d9a066';L(W-62,98,...tip());
+}
+function line(x2,y2){const [a,b]=tip();g.strokeStyle='#cfd4ff';g.lineWidth=1.5;g.beginPath();g.moveTo(a,b);g.lineTo(x2,y2);g.stroke()}
+function done(){score++;beep(660,0,.5);fresh();if(score>=GOAL){state='win';lock=performance.now()+1500;[523,659,784,659,523].forEach((n,i)=>beep(n,i*.35,.9))}}
+c.addEventListener('pointerdown',()=>{
+ if(performance.now()<lock)return;
+ if(state!=='play'){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}state='play';score=0;miss=0;fresh();return}
+ if(jump>=0||miss>0)return;
+ const [a,b]=zone();
+ if(x>=a&&x<=b){jump=0;beep(520);beep(780,.12)}else{miss=1;beep(180)}
+});
+function text(s,px,py,size,color='#fff'){g.fillStyle=color;g.font=`bold ${size}px system-ui,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(s,px,py)}
+function frame(now){
+ const dt=Math.min(.05,(now-last)/1000||0);last=now;
+ g.fillStyle='#0b0f2a';g.fillRect(0,0,W,H);
+ for(let i=0;i<40;i++){g.globalAlpha=.3+.3*Math.sin(now/600+i);text('·',(i*97)%W,(i*53)%(H*.5),22)}g.globalAlpha=1;
+ moon();
+ const gy=ground();
+ if(state==='start'){text('🐑',W/2,H*.32,80);text('Посчитаем барашков',W/2,H*.46,24);
+  text('жми «прыжок», когда барашек',W/2,H*.55,17,'#c9cfff');text('зайдёт в жёлтую зону',W/2,H*.59,17,'#c9cfff');text('нажми, чтобы начать',W/2,H*.72,18,'#ffd86b')}
+ else if(state==='play'){
+  g.fillStyle='#1d4a32';g.fillRect(0,gy+24,W,H-gy);
+  const [a,b]=zone(), inside=x>=a&&x<=b&&jump<0&&!miss;
+  g.fillStyle=inside?'rgba(255,216,107,.55)':'rgba(255,216,107,.22)';g.fillRect(a,gy-30,b-a,58);
+  const f=fence();g.fillStyle='#b98a55';[-14,8].forEach(dx=>g.fillRect(f+dx,gy-28,7,54));[-18,2].forEach(dy=>g.fillRect(f-20,gy+dy,40,6));
+  const speed=Math.min(W*.34,170)+score*9;
+  let up=0;
+  if(hook){                                      // человечек тянет барашка на луну
+   hook.t+=dt;
+   const down=Math.min(1,hook.t/.35), pull=Math.max(0,Math.min(1,(hook.t-.5)/1.3)), e=pull*pull*(3-2*pull);
+   const sx=hook.x+(W-60-hook.x)*e, sy=hook.y+(95-hook.y)*e;
+   const [tx,ty]=tip();line(tx+(sx-tx)*down,ty+(sy-20-ty)*down);
+   g.save();g.translate(sx,sy);g.rotate(Math.sin(hook.t*9)*.25);const wolf=hook.t>.55; text(wolf?'🐺':'🐑',0,0,48*(1-.55*e));g.restore();
+   if(wolf){const f2=hook.t-.55;                  // овечья шкурка слетает вниз
+    g.save();g.globalAlpha=Math.max(0,1-f2/1.2);g.translate(hook.x-f2*30,hook.y+f2*f2*130);g.rotate(-f2*3);text('🐑',0,0,44);g.restore();
+    text('ой, это же волк! 🐺',W/2,H*.33,22,'#ffd86b')}
+   if(hook.t>2.1)done();
+  }else{
+   if(miss>0){miss-=dt;if(miss<=0){miss=0;fresh()}}
+   else{x-=speed*dt;
+    if(jump>=0){const k=(zoneStart-x)/(zoneStart-f+80);up=Math.sin(Math.PI*Math.max(0,Math.min(1,k)))*95;
+     if(k>=.5&&(score===6||score===9)){hook={t:0,x,y:gy-up};beep(160,.55,.5);beep(880,0,.2);beep(1175,.2,.4)}}
+    else if(x<a-4){miss=1;beep(180)}}
+   line(tip()[0],150);
+   text('🐑',x,gy-up,48);
+   if(miss>0)text('ой! ещё разок',W/2,H*.35,22,'#ff9db8');
+   if(jump>=0&&x<f-80&&!hook)done();
+  }
+  text(score+' / '+GOAL,W/2,H*.1,30);
+  g.fillStyle=inside?'#ffd86b':'#5b63b8';g.beginPath();g.roundRect(W/2-90,H*.8,180,64,32);g.fill();text('прыжок',W/2,H*.8+33,24,inside?'#0b0f2a':'#fff');
+ }else{
+  text('🐑💤',W/2,H*.3,70);
+  const s=Math.min(30,W/13);WIN.forEach((l,i)=>text(l,W/2,H*.48+i*s*1.5,s,i?'#ff8fbb':'#fff'));
+  text('нажми, чтобы сыграть ещё',W/2,H*.85,15,'#8b93d6');
+ }
+ requestAnimationFrame(frame);
+}
+let zoneStart=0;
+c.addEventListener('pointerdown',()=>{if(jump===0)zoneStart=x});
+requestAnimationFrame(frame);
+</script>
