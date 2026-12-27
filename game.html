@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Котик ловит сердечки</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none}</style>
+<canvas id="c"></canvas>
+<script>
+const GOAL=15;                       // сколько сердечек нужно поймать
+const WIN='люблю тебя';              // надпись в конце
+const c=document.getElementById('c'),g=c.getContext('2d');
+let W,H,x,items=[],score=0,state='start',last=0,next=0,ac;
+function size(){const d=Math.min(devicePixelRatio||1,2);W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);x=W/2}
+addEventListener('resize',size);size();
+function beep(f,len){try{const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;o.type='triangle';o.frequency.value=f;
+ a.gain.setValueAtTime(.2,t);a.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(a);a.connect(ac.destination);o.start(t);o.stop(t+len)}catch(e){}}
+c.addEventListener('pointerdown',e=>{
+ if(state!=='play'){state='play';score=0;items=[];next=0;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}}
+ x=e.clientX});
+c.addEventListener('pointermove',e=>x=e.clientX);
+function text(s,px,py,size,color){g.fillStyle=color;g.font=`bold ${size}px ui-monospace,monospace`;g.textAlign='center';g.textBaseline='middle';g.fillText(s,px,py)}
+function cat(px,py,happy){['/\\_/\\',happy?'( ^.^ )':'( ●.● )',' > ^ < '].forEach((s,i)=>text(s,px,py+(i-1)*26,24,'#ff8fbb'))}
+function frame(now){
+ const dt=Math.min(.05,(now-last)/1000||0);last=now;
+ g.fillStyle='#000';g.fillRect(0,0,W,H);
+ const cy=H-80; x=Math.max(50,Math.min(W-50,x));
+ if(state==='start'){cat(W/2,H*.4);text('Поймай '+GOAL+' сердечек',W/2,H*.57,20,'#fff');text('нажми, чтобы начать',W/2,H*.63,16,'#ff2e7e')}
+ else if(state==='play'){
+  next-=dt;if(next<=0){items.push({x:30+Math.random()*(W-60),y:-20,v:H*(.25+Math.random()*.15)});next=.75}
+  for(const h of items){h.y+=h.v*dt;text('♥',h.x,h.y,34,'#ff2e7e');
+   if(Math.abs(h.x-x)<55&&Math.abs(h.y-(cy-20))<30){h.done=1;score++;beep(520+score*40,.25)}}
+  items=items.filter(h=>!h.done&&h.y<H+20);
+  cat(x,cy);text(score+' / '+GOAL,W/2,36,22,'#fff');
+  if(score>=GOAL){state='win';[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.8),i*160))}
+ }else{
+  const R=Math.min(W,H)*.022;
+  for(let i=0;i<70;i++){const a=i/70*6.2832,s=1+.05*Math.sin(now/250);
+   text('♥',W/2+16*Math.sin(a)**3*R*s,H*.4-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*R*s,14,'#ff2e7e')}
+  text(WIN,W/2,H*.4,26,'#fff');cat(W/2,H*.72,true);text('нажми, чтобы сыграть ещё',W/2,H-30,15,'#ff8fbb')
+ }
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
