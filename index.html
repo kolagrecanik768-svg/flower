@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0}</style>
+<title>Цветок для тебя</title>
+<meta name="claude:search" content="Открытка-сюрприз: нажмите «открыть», и на чёрном фоне распустится вращающийся розовый цветок из букв с подписью «для тебя».">
+<style>
+/* layout: full-screen canvas, caption on top, one button */
+:root{--bg:#000;--fg:#f4e9ee;--pink:#ff2e7e;color-scheme:dark}
+html,body{height:100%}body{background:var(--bg);color:var(--fg);overflow:hidden;font-family:ui-monospace,Menlo,Consolas,monospace}
+canvas{display:block;width:100%;height:100%}
+#cap{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12%);left:0;right:0;text-align:center;font-size:22px;min-height:1.4em}
+#open{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:inherit;font-size:20px;color:var(--fg);background:transparent;border:1px solid var(--pink);border-radius:99px;padding:14px 40px;cursor:pointer}
+</style>
+<canvas id="c" aria-label="Цветок из букв"></canvas>
+<div id="cap"></div>
+<button id="open">открыть 🌸</button>
+<script>
+const WORD="люблю♥тебя♥", CAPTION="люблю тебя";   // можно поменять текст здесь
+const c=document.getElementById('c'),g=c.getContext('2d'),cap=document.getElementById('cap'),btn=document.getElementById('open');
+let W,H,cw=6,ch=8,cols,rows,z,col,t0=null;
+function size(){const d=Math.min(devicePixelRatio||1,2);W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);
+ cw=Math.max(3.9,Math.min(W,H)/100);ch=cw*1.25;cols=Math.ceil(W/cw);rows=Math.ceil(H/ch);z=new Float32Array(cols*rows);col=new Array(cols*rows)}
+addEventListener('resize',size);size();
+// [petals, radius, height]  inner bud first, open petals last
+const L=[[3,.22,.66],[3,.38,.60],[4,.56,.48],[5,.78,.34],[5,1,.18]];
+const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+const E=.92, se=Math.sin(E), ce=Math.cos(E);
+function frame(now){
+ requestAnimationFrame(frame); if(t0===null)return;
+ const t=(now-t0)/1000,bloom=matchMedia('(prefers-reduced-motion:reduce)').matches?1:ease((t-.3)/4);
+ const spin=t*.35, S=Math.min(W*.44,H*.3);
+ z.fill(-1e9);col.fill(null);
+ L.forEach(([n,len,hgt],l)=>{
+  const R=len*(.45+.55*bloom), Hh=hgt+(1-bloom)*.35;
+  for(let i=0;i<n;i++){
+   const phi=i/n*6.2832+l*.9+spin;
+   for(let a=0;a<=60;a++){const u=a/60;
+    for(let b=0;b<=60;b++){const v=b/30-1;
+     // rounded petal outline, cupped, tip curling outwards
+     const end=1-.22*v*v-.04*v*v*v*v, q=u*end;
+     const r=R*Math.sin(q*1.5708)+.02+.07*Math.pow(q,6)*bloom;
+     const y=Hh*q*q+.07*v*v*q-.05*Math.pow(q,8)*bloom;
+     const th=phi+v*(3.6/n)*(.35+.65*Math.sin(q*1.9));
+     const x=r*Math.sin(th), d=r*Math.cos(th);
+     const up=y*ce-d*se, depth=y*se+d*ce;
+     const px=((W/2+x*S)/cw)|0, py=((H*.54-(up-.08)*S)/ch)|0;
+     if(px<0||py<0||px>=cols||py>=rows)continue;
+     const k=py*cols+px;
+     if(depth>z[k]){z[k]=depth;
+      const side=Math.cos(th+.9);
+      const edge=Math.max(u,Math.abs(v));
+      let light=.05+.5*q*q+.16*side*q;            // dark heart of each petal
+      if(edge>.95)light=.03;                      // gap between petals
+      else if(edge>.82)light=.84+.16*side;        // pale rim
+      col[k]=Math.max(.03,Math.min(1,light));}
+    }}
+  }});
+ g.fillStyle='#000';g.fillRect(0,0,W,H);
+ g.font=`bold ${ch}px ui-monospace,monospace`;g.textBaseline='top';
+ const fade=ease(t/1.2);
+ for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){const s=col[y*cols+x];if(s==null)continue;
+  const w=Math.max(0,(s-.6)/.3);
+  g.fillStyle=`rgba(${45+210*Math.min(1,s*1.45)|0},${4+30*s+200*w|0},${25+110*s+110*w|0},${fade})`;
+  const f=g.fillStyle;g.fillStyle=`rgba(${190*s|0},0,${80*s|0},${.55*fade})`;g.fillRect(x*cw,y*ch,cw,ch);g.fillStyle=f;
+  g.fillText(WORD[(x+y*3)%WORD.length],x*cw,y*ch);}
+ cap.textContent=CAPTION.slice(0,Math.floor(t*6))+((t*2|0)%2?'':'|');
+}
+btn.onclick=()=>{btn.hidden=true;t0=performance.now()};
+requestAnimationFrame(frame);
+</script>
