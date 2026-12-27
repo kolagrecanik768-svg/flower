@@ -67,6 +67,15 @@ function frame(now){
   g.fillText(WORD[(x+y*3)%WORD.length],x*cw,y*ch);}
  cap.textContent=CAPTION.slice(0,Math.floor(t*6))+((t*2|0)%2?'':'|');
 }
-btn.onclick=()=>{btn.hidden=true;t0=performance.now()};
+// мелодия создаётся прямо в браузере, отдельный аудиофайл не нужен
+let ac;
+const CH=[[48,72,76,79,84],[45,69,72,76,81],[41,69,72,77,81],[43,71,74,79,83]];
+function note(m,when,len,vol){const o=ac.createOscillator(),a=ac.createGain();o.type='triangle';o.frequency.value=440*Math.pow(2,(m-69)/12);
+ a.gain.setValueAtTime(0,when);a.gain.linearRampToValueAtTime(vol,when+.01);a.gain.exponentialRampToValueAtTime(.001,when+len);
+ o.connect(a);a.connect(ac.destination);o.start(when);o.stop(when+len)}
+function play(at){CH.forEach(([bass,...n],c)=>{const t=at+c*2;note(bass,t,2.4,.18);[0,1,2,3,2,1].forEach((i,k)=>note(n[i],t+k/3,1.6,.2))});
+ setTimeout(()=>play(at+8),(at+7-ac.currentTime)*1000)}
+btn.onclick=()=>{btn.hidden=true;t0=performance.now();
+ try{ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume();play(ac.currentTime+.1)}catch(e){}};
 requestAnimationFrame(frame);
 </script>
