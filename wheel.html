@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Колесо фортуны</title>
+<style>html,body{margin:0;height:100%;background:#10172b;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:manipulation;user-select:none}</style>
+<canvas id="c"></canvas>
+<script>
+// слоты по кругу: надпись, цвет, что происходит с очками
+const S=[['+10','#2e9e5b',n=>n+10],['-15','#d94a4a',n=>n-15],['+25','#2f7fd1',n=>n+25],
+         ['×3','#e8a317',n=>n*3],['+50','#7b52c7',n=>n+50],['-30','#a83232',n=>n-30]];
+const GOAL=1000;                       // цель
+// шансы слотов (чем больше число, тем шире сектор и чаще выпадает), в порядке списка выше
+const P=[2,1,2,2,2,1], SUM=P.reduce((a,b)=>a+b);
+const A=P.map(p=>Math.PI*2*p/SUM), B=A.map((_,i)=>A.slice(0,i).reduce((a,b)=>a+b,0));   // ширина и начало секторов
+const c=document.getElementById('c'), g=c.getContext('2d');
+let W,H,ac,score=0,best=0,angle=0,spin=null,msg='нажми «крутить»',tick=0,spins=0,won=false,scare=0,lock=0;
+try{best=+localStorage.getItem('wheelBest')||0}catch(e){}
+function size(){const d=Math.min(devicePixelRatio||1,2);W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+function beep(f,len=.1,at=0){try{const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime+at;o.type='triangle';o.frequency.value=f;
+ a.gain.setValueAtTime(.15,t);a.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(a);a.connect(ac.destination);o.start(t);o.stop(t+len)}catch(e){}}
+const slot=a=>{const p=(((-Math.PI/2-a)%(Math.PI*2))+Math.PI*2)%(Math.PI*2);return B.reduce((r,b,i)=>p>=b?i:r,0)};   // слот под стрелкой
+c.addEventListener('pointerdown',()=>{
+ if(spin||scare>0||(won&&score&&performance.now()<lock))return;
+ if(won){won=false,scare=0,lock=0;score=0;spins=0;msg='нажми «крутить»';return}
+ try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+ let r=Math.random()*SUM,i=0;while(r>=P[i])r-=P[i++];              // учитываем шансы
+ const stop=-Math.PI/2-(B[i]+(.15+Math.random()*.7)*A[i]);
+ let delta=(stop-angle)%(Math.PI*2);if(delta<0)delta+=Math.PI*2;
+ spins++;spin={from:angle,delta:delta+Math.PI*10,t:0,i};msg='крутится…';
+});
+function finish(i){
+ const before=score; score=Math.max(0,S[i][2](score));
+ const good=S[i][0][0]!=='-'&&S[i][0]!=='÷3';
+ msg=S[i][0]==='÷3'?'очки ÷3 😬':S[i][0]==='×3'?'ОЧКИ ×3! 🔥':good?'выигрыш '+S[i][0]+' 🎉':'минус '+(before-score)+' 😅';
+ (good?[523,659,784]:[300,220]).forEach((f,k)=>beep(f,.25,k*.12));
+ if(score>=GOAL){won=true;lock=performance.now()+3500;msg='ПОБЕДА! 🏆 Ходов: '+spins;setTimeout(boo,900)}
+ if(score>best){best=score;try{localStorage.setItem('wheelBest',best)}catch(e){}}
+}
+// скример: мультяшный монстр и резкий звук на 2 секунды
+const EXTRA=0.1;   // если звук всё ещё отстаёт, увеличьте (например 0.25)
+function boo(){
+ try{ac.resume();const t=ac.currentTime,len=1.8;
+  // перегруженный визг: несколько пилообразных тонов плюс шум, усиленные до предела
+  const drive=ac.createWaveShaper(),out=ac.createGain(),curve=new Float32Array(1024);
+  for(let i=0;i<1024;i++)curve[i]=Math.tanh((i/511.5-1)*6);
+  drive.curve=curve;out.gain.setValueAtTime(1,t);out.gain.setValueAtTime(1,t+len-.2);out.gain.exponentialRampToValueAtTime(.001,t+len);
+  drive.connect(out);out.connect(ac.destination);
+  const lfo=ac.createOscillator(),depth=ac.createGain();lfo.frequency.value=28;depth.gain.value=120;lfo.connect(depth);
+  [740,1109,1568,2217].forEach(f=>{const o=ac.createOscillator();o.type='sawtooth';
+   o.frequency.setValueAtTime(f,t);o.frequency.linearRampToValueAtTime(f*1.6,t+.3);o.frequency.linearRampToValueAtTime(f*.8,t+len);
+   depth.connect(o.frequency);o.connect(drive);o.start(t);o.stop(t+len)});
+  const buf=ac.createBuffer(1,ac.sampleRate*len,ac.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const n=ac.createBufferSource();n.buffer=buf;n.connect(drive);n.start(t);lfo.start(t);lfo.stop(t+len)}catch(e){}
+ const lag=Math.min(.5,((ac&&ac.baseLatency)||0)+((ac&&ac.outputLatency)||.15))+EXTRA;
+ setTimeout(()=>{scare=2;try{navigator.vibrate&&navigator.vibrate(600)}catch(e){}},lag*1000)}
+function monster(){
+ const R=Math.min(W,H)*.55*Math.min(1,.5+(2-scare)*5), X=W/2+(Math.random()-.5)*24, Y=H/2+(Math.random()-.5)*24;
+ const oval=(x,y,rx,ry,col)=>{g.fillStyle=col;g.beginPath();g.ellipse(X+x*R,Y+y*R,rx*R,ry*R,0,0,7);g.fill()};
+ g.fillStyle='#000';g.fillRect(0,0,W,H);
+ oval(0,0,.9,1.1,'#5b6b4a');
+ for(const k of [-1,1]){oval(k*.36,-.35,.27,.31,'#000');oval(k*.36,-.35,.2,.23,'#fff');oval(k*.36,-.33,.05,.05,'#e00000')}
+ oval(0,.45,.55,.45,'#150000');
+ g.fillStyle='#f3efd8';
+ for(let i=0;i<7;i++){const x=-.45+i*.15;
+  for(const [y,d] of [[.14+.5*x*x,.2],[.78-.5*x*x,-.2]]){g.beginPath();g.moveTo(X+(x-.07)*R,Y+y*R);g.lineTo(X+(x+.07)*R,Y+y*R);g.lineTo(X+x*R,Y+(y+d)*R);g.fill()}}
+}
+function text(s,x,y,size,color='#fff'){g.fillStyle=color;g.font=`bold ${size}px system-ui,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(s,x,y)}
+let last=0;
+function frame(now){
+ const dt=Math.min(.05,(now-last)/1000||0);last=now;
+ if(spin){spin.t+=dt;const k=Math.min(1,spin.t/3);angle=spin.from+spin.delta*(1-Math.pow(1-k,4));
+  if(slot(angle)!==tick){tick=slot(angle);beep(900,.04)}
+  if(k===1){const i=spin.i;spin=null;finish(i)}}
+ g.fillStyle='#10172b';g.fillRect(0,0,W,H);
+ const R=Math.min(W*.43,H*.27), X=W/2, Y=H*.47;
+ text('Очки: '+score,W/2,H*.08,34);text('цель: '+GOAL+'  ·  рекорд: '+best,W/2,H*.13,16,'#9aa6c9');
+ S.forEach(([label,color],i)=>{
+  g.fillStyle=color;g.beginPath();g.moveTo(X,Y);g.arc(X,Y,R,angle+B[i],angle+B[i]+A[i]);g.fill();
+  g.strokeStyle='#10172b';g.lineWidth=3;g.stroke();
+  g.save();g.translate(X,Y);g.rotate(angle+B[i]+A[i]/2);text(label,R*.64,0,R*.18);g.restore();
+ });
+ g.fillStyle='#fff';g.beginPath();g.arc(X,Y,R*.13,0,7);g.fill();
+ g.beginPath();g.moveTo(X-16,Y-R-22);g.lineTo(X+16,Y-R-22);g.lineTo(X,Y-R+14);g.fill();   // стрелка
+ text(msg,W/2,H*.78,22,'#ffd86b');
+ g.fillStyle=spin?'#3a4366':'#e8a317';g.beginPath();g.roundRect(W/2-100,H*.84,200,60,30);g.fill();
+ text(won?'ещё раз':'крутить',W/2,H*.84+31,24,spin?'#9aa6c9':'#10172b');
+ if(scare>0){scare-=dt;monster()}
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
